@@ -8,40 +8,55 @@ import (
 )
 
 var cafeList = map[string][]string{
-	"moscow": []string{"Мир кофе", "Сладкоежка", "Кофе и завтраки", "Сытый студент", "Ложка и вилка"},
-	"tula":   []string{"Пир и мир", "Красиво есть не запретишь", "Поздний завтрак"},
+	"moscow": {"Мир кофе", "Сладкоежка", "Кофе и завтраки", "Сытый студент", "Ложка и вилка"},
+	"tula":   {"Пир и мир", "Красиво есть не запретишь", "Поздний завтрак"},
 }
 
 func mainHandle(w http.ResponseWriter, req *http.Request) {
-	var err error
-
-	// если count не указан, то возвращается 25 записей
-	count := 25
-	countStr := req.FormValue("count")
-	if countStr != "" {
-		count, err = strconv.Atoi(countStr)
-		if err != nil {
-			http.Error(w, "incorrect count", http.StatusBadRequest)
-			return
-		}
-	}
+	// Получаем город из запроса
 	city := req.FormValue("city")
 	cafe, ok := cafeList[city]
 	if !ok {
 		http.Error(w, "unknown city", http.StatusBadRequest)
 		return
 	}
+
+	// Обрабатываем параметр count
+	count := 25 // значение по умолчанию
+	countStr := req.FormValue("count")
+	if countStr != "" {
+		var err error
+		count, err = strconv.Atoi(countStr)
+		if err != nil {
+			http.Error(w, "incorrect count", http.StatusBadRequest)
+			return
+		}
+		// ВАЖНО: проверяем, что count не отрицательный
+		if count < 0 {
+			http.Error(w, "incorrect count", http.StatusBadRequest)
+			return
+		}
+	}
+
+	// Обрабатываем поиск, если он есть
 	if search := req.FormValue("search"); search != "" {
 		var found []string
+		searchLower := strings.ToLower(search)
 
 		for _, v := range cafe {
-			if strings.Contains(strings.ToLower(v), strings.ToLower(search)) {
+			if strings.Contains(strings.ToLower(v), searchLower) {
 				found = append(found, v)
 			}
 		}
 		cafe = found
 	}
-	count = min(count, len(cafe))
+
+	// Ограничиваем количество возвращаемых кафе
+	if count > len(cafe) {
+		count = len(cafe)
+	}
+
+	// Безопасно формируем ответ (count теперь точно не отрицательный)
 	answer := strings.Join(cafe[:count], ",")
 	io.WriteString(w, answer)
 }
